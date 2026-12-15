@@ -1,0 +1,45 @@
+[data-testid="tweet"] {
+  position: relative;
+}
+
+.xh-badge {
+  position: absolute;
+  top: 9px;
+  right: 46px;
+  z-index: 20;
+  display: none;
+  align-items: baseline;
+  gap: 6px;
+  padding: 2px 9px;
+  border-radius: 999px;
+  background: #f4212e;
+  color: #ffffff;
+  border: 1px solid #f4212e;
+  font: 11px/1.4 -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", sans-serif;
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+.xh-badge.xh-badge-show {
+  display: flex;
+}
+
+.xh-badge b {
+  font-size: 12px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: #ffffff;
+}
+
+.xh-badge .xh-badge-rate {
+  color: rgba(255, 255, 255, 0.9);
+  font-size: 10px;
+}
+
+.xh-badge .xh-badge-ok {
+  color: #ffffff;
+}
+
+.xh-badge .xh-badge-wait {
+  color: rgba(255, 255, 255, 0.82);
+}

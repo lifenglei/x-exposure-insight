@@ -1,0 +1,29 @@
+{
+  "manifest_version": 3,
+  "name": "X 曝光速览",
+  "version": "0.1.0",
+  "description": "悬停 X 帖子时显示总曝光与近 1 小时曝光速度。数据仅保存在本地，无需 API Key。",
+  "permissions": ["storage", "activeTab", "clipboardWrite"],
+  "host_permissions": [
+    "https://x.com/*",
+    "https://twitter.com/*"
+  ],
+  "content_scripts": [
+    {
+      "matches": ["https://x.com/*", "https://twitter.com/*"],
+      "js": ["content.js"],
+      "css": ["styles.css"],
+      "run_at": "document_start"
+    }
+  ],
+  "action": {
+    "default_popup": "popup.html",
+    "default_title": "X 曝光速览 · 设置与诊断"
+  },
+  "web_accessible_resources": [
+    {
+      "resources": ["injected.js"],
+      "matches": ["https://x.com/*", "https://twitter.com/*"]
+    }
+  ]
+}
