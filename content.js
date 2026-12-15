@@ -12,7 +12,8 @@
     maxTweets: 3000,
     maxAgeDays: 14,
     netCacheMax: 4000,
-    netCacheTtlMs: 30 * 60 * 1000
+    netCacheTtlMs: 30 * 60 * 1000,
+    refreshIntervalMs: 60 * 1000
   };
   const TAG = '__xhProbe';
 
@@ -21,6 +22,12 @@
   let ready = false;
   let persistTimer = null;
   const netCache = new Map();
+  const detailCache = new Map();
+  const detailPending = new Map();
+  const detailWaiters = new Map();
+  const lastFetchTime = new Map();
+  const latestViews = new Map();
+  const failedIds = new Set();
 
   const bridge = document.createElement('script');
   bridge.src = chrome.runtime.getURL('injected.js');
@@ -57,6 +64,7 @@
       const waiter = detailWaiters.get(id);
       if (waiter) waiter(value);
       if (value) {
+        latestViews.set(id, value.views);
         upsertSnapshot(id, value.views, value.field, CFG.hoverSampleMinMs);
         updateCurrentBadge(id);
       }
@@ -107,6 +115,9 @@
       store = {};
       netCache.clear();
       detailCache.clear();
+      latestViews.clear();
+      failedIds.clear();
+      lastFetchTime.clear();
       chrome.storage.local.remove('xh_imp_store');
       document.querySelectorAll('.xh-badge').forEach(function (b) { b.remove(); });
       sendResponse({ ok: true });
@@ -284,9 +295,6 @@
     return result.views === null ? null : result;
   }
 
-  const detailCache = new Map();
-  const detailPending = new Map();
-
   function extractHandle(el) {
     const link = el.querySelector('a[href*="/status/"]');
     const href = link && link.getAttribute('href');
@@ -319,14 +327,15 @@
     return null;
   }
 
-  const detailWaiters = new Map();
-
-  function fetchDetailViews(id, handle) {
-    const cached = detailCache.get(id);
-    if (cached && Date.now() - cached.t < CFG.netCacheTtlMs) {
-      return Promise.resolve(cached.value);
+  function fetchDetailViews(id, handle, force) {
+    if (!force) {
+      const cached = detailCache.get(id);
+      if (cached && Date.now() - cached.t < CFG.netCacheTtlMs) {
+        return Promise.resolve(cached.value);
+      }
     }
     if (detailPending.has(id)) return detailPending.get(id);
+    lastFetchTime.set(id, Date.now());
     const task = new Promise(function (resolve) {
       let settled = false;
       const finish = function (value) {
@@ -417,7 +426,6 @@
 
   let hoverEl = null;
   let hoverId = null;
-  const failedIds = new Set();
 
   function updateCurrentBadge(id) {
     if (hoverEl && hoverId === id) {
@@ -456,12 +464,15 @@
     updateBadge(el, id);
     const data = readViews(el, id);
     if (data) {
+      latestViews.set(id, data.views);
       upsertSnapshot(id, data.views, data.source, CFG.hoverSampleMinMs);
       updateBadge(el, id);
       return;
     }
-    if ((!store[id] || !store[id].length) && !failedIds.has(id)) {
-      ensureBadgeData(el, id, extractHandle(el));
+    const lastFetch = lastFetchTime.get(id) || 0;
+    const expired = Date.now() - lastFetch >= CFG.refreshIntervalMs;
+    if (!detailPending.has(id) && (expired || !store[id] || !store[id].length)) {
+      ensureBadgeData(el, id, extractHandle(el), expired);
     }
   }, true);
 
@@ -489,9 +500,11 @@
 
   function renderBadge(el, id) {
     const badge = getOrCreateBadge(el);
+    const fresh = latestViews.get(id);
     const arr = store[id] || [];
     const last = arr.slice(-1)[0];
-    if (!last) return;
+    if (!fresh && !last) return;
+    const displayViews = fresh !== undefined ? fresh : (last ? last.v : 0);
     const rate = getRate(id);
     let rateText = '';
     let rateClass = 'xh-badge-wait';
@@ -505,7 +518,7 @@
     } else {
       rateText = '采样中';
     }
-    badge.innerHTML = '<b>' + fmtNum(last.v) + '</b>' +
+    badge.innerHTML = '<b>' + fmtNum(displayViews) + '</b>' +
       '<span class="xh-badge-rate ' + rateClass + '">' + rateText + '</span>';
   }
 
@@ -518,15 +531,16 @@
     }
   }
 
-  function ensureBadgeData(el, id, handle) {
+  function ensureBadgeData(el, id, handle, force) {
     if (detailPending.has(id)) return;
-    fetchDetailViews(id, handle).then(function (detail) {
+    fetchDetailViews(id, handle, force).then(function (detail) {
       if (!detail) {
         failedIds.add(id);
         updateCurrentBadge(id);
         return;
       }
       failedIds.delete(id);
+      latestViews.set(id, detail.views);
       upsertSnapshot(id, detail.views, detail.field, CFG.hoverSampleMinMs);
       updateCurrentBadge(id);
     });
